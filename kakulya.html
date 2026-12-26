@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Подарок под ёлкой</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #060a10;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const cv = document.getElementById('c');
+      const ctx = cv.getContext('2d');
+
+      let W = window.innerWidth || 390;
+      let H = window.innerHeight || 844;
+      let DPR = 1;
+
+      let phase = 'spin';
+      let spinAngle = 0;
+      let camDrop = 0;
+      let pop = 0;
+      let lidOpen = 0;
+      let last = performance.now();
+
+      let giftHit = { x: 0, y: 0, w: 160, h: 120 };
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = Math.max(280, window.innerWidth);
+        H = Math.max(360, window.innerHeight);
+        cv.width = Math.floor(W * DPR);
+        cv.height = Math.floor(H * DPR);
+        cv.style.width = W + 'px';
+        cv.style.height = H + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+      }
+
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', resize);
+
+      function handleTap(clientX, clientY) {
+        if (phase === 'opened') {
+          phase = 'spin';
+          spinAngle = 0;
+          lidOpen = 0;
+          return;
+        }
+
+        if (phase !== 'ready') return;
+
+        const rect = cv.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+
+        const hit =
+          x >= giftHit.x - giftHit.w * 0.78 &&
+          x <= giftHit.x + giftHit.w * 0.78 &&
+          y >= giftHit.y - giftHit.h * 1.55 &&
+          y <= giftHit.y + giftHit.h * 0.45;
+
+        if (hit) {
+          phase = 'opened';
+        }
+      }
+
+      cv.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        handleTap(e.clientX, e.clientY);
+      }, { passive: false });
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeOutBack(t) {
+        const c1 = 1.45;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      }
+
+      function drawTree360(cx, baseY, scale, t, angle, alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cx, baseY);
+        ctx.scale(scale, scale);
+
+        const glow = ctx.createRadialGradient(0, -210, 20, 0, -210, 350);
+        glow.addColorStop(0, 'rgba(255, 212, 120, 0.25)');
+        glow.addColorStop(0.55, 'rgba(32, 145, 96, 0.12)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, -210, 350, 0, Math.PI * 2);
+        ctx.fill();
+
+        const trunk = ctx.createLinearGradient(-28, 0, 28, 0);
+        trunk.addColorStop(0, '#2a170c');
+        trunk.addColorStop(0.4, '#6b4024');
+        trunk.addColorStop(1, '#1c0e06');
+        ctx.fillStyle = trunk;
+        ctx.fillRect(-26, -34, 52, 46);
+
+        const cosA = Math.cos(angle);
+        const absCos = Math.abs(cosA);
+        const lightShift = Math.sin(angle) * 0.45;
+
+        const tiers = [
+          { y: -22,  w: 220, h: 135, c1: '#1d734c', c2: '#082417' },
+          { y: -105, w: 182, h: 122, c1: '#248558', c2: '#0a2b1c' },
+          { y: -182, w: 140, h: 108, c1: '#2d9966', c2: '#0d3623' },
+          { y: -252, w: 94,  h: 92,  c1: '#38ad76', c2: '#104029' }
+        ];
+
+        for (const tr of tiers) {
+          const wEff = tr.w * (0.76 + 0.24 * absCos);
+          const g = ctx.createLinearGradient(-wEff, tr.y - tr.h, wEff, tr.y);
+          g.addColorStop(0, tr.c1);
+          g.addColorStop(Math.max(0.15, Math.min(0.85, 0.52 + lightShift)), '#12492f');
+          g.addColorStop(1, tr.c2);
+
+          ctx.beginPath();
+          ctx.moveTo(0, tr.y - tr.h);
+          ctx.quadraticCurveTo(-wEff * 0.64, tr.y - tr.h * 0.35, -wEff, tr.y);
+          ctx.quadraticCurveTo(0, tr.y + 18, wEff, tr.y);
+          ctx.quadraticCurveTo(wEff * 0.64, tr.y - tr.h * 0.35, 0, tr.y - tr.h);
+          ctx.closePath();
+          ctx.fillStyle = g;
+          ctx.fill();
+        }
+
+        const starPulse = 0.93 + 0.07 * Math.sin(t * 4.0);
+        ctx.save();
+        ctx.translate(0, -356);
+        ctx.scale(starPulse * (0.85 + 0.15 * absCos), starPulse);
+
+        const sg = ctx.createRadialGradient(0, 0, 2, 0, 0, 54);
+        sg.addColorStop(0, 'rgba(255, 240, 175, 0.9)');
+        sg.addColorStop(1, 'rgba(255, 190, 60, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 54, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffe285';
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 24 : 10.5;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        const bulbs = [];
+        const rings = [
+          { y: -44,  r: 102, n: 10 },
+          { y: -116, r: 82,  n: 9 },
+          { y: -186, r: 62,  n: 8 },
+          { y: -254, r: 40,  n: 6 }
+        ];
+        const palette = ['#ff595e', '#ffca3a', '#5bc0eb', '#ff924c', '#8ac926'];
+
+        let idx = 0;
+        for (const ring of rings) {
+          for (let i = 0; i < ring.n; i++) {
+            const theta = (i / ring.n) * Math.PI * 2 + angle;
+            const z = Math.cos(theta);
+            const x = Math.sin(theta) * ring.r;
+            const depth = (z + 1) * 0.5;
+            bulbs.push({
+              x,
+              y: ring.y + z * 8,
+              z,
+              size: 2.6 + depth * 2.6,
+              alpha: 0.25 + depth * 0.75,
+              col: palette[idx % palette.length],
+              ph: idx * 0.7
+            });
+            idx++;
+          }
+        }
+
+        bulbs.sort(function (a, b) { return a.z - b.z; });
+
+        for (const b of bulbs) {
+          const twinkle = 0.7 + 0.3 * Math.sin(t * 5.2 + b.ph);
+          const bg = ctx.createRadialGradient(b.x, b.y, 0.5, b.x, b.y, b.size * 4.2);
+          bg.addColorStop(0, b.col);
+          bg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = alpha * b.alpha * twinkle * 0.75;
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.size * 4.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = alpha * b.alpha;
+          ctx.fillStyle = '#fff9e6';
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.size * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawGift(cx, baseY, scale, lid, alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cx, baseY);
+        ctx.scale(scale, scale);
+
+        const w = 160;
+        const h = 108;
+
+        const sh = ctx.createRadialGradient(0, 8, 12, 0, 8, w * 0.78);
+        sh.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+        sh.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = sh;
+        ctx.beginPath();
+        ctx.ellipse(0, 8, w * 0.78, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const boxGrad = ctx.createLinearGradient(-w / 2, -h, w / 2, 0);
+        boxGrad.addColorStop(0, '#dc2638');
+        boxGrad.addColorStop(0.55, '#9d1422');
+        boxGrad.addColorStop(1, '#4a070e');
+        ctx.fillStyle = boxGrad;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -h, w, h, 8);
+        ctx.fill();
+
+        const rib = ctx.createLinearGradient(-16, 0, 16, 0);
+        rib.addColorStop(0, '#ffe591');
+        rib.addColorStop(0.5, '#e0a92b');
+        rib.addColorStop(1, '#8c6210');
+        ctx.fillStyle = rib;
+        ctx.fillRect(-16, -h, 32, h);
+        ctx.fillRect(-w / 2, -h * 0.56, w, 20);
+
+        ctx.save();
+        ctx.translate(0, -h - lid * 72);
+        ctx.rotate(-lid * 0.36);
+
+        ctx.fillStyle = '#ed3446';
+        ctx.beginPath();
+        ctx.roundRect(-w / 2 - 8, -26, w + 16, 28, 6);
+        ctx.fill();
+
+        ctx.fillStyle = rib;
+        ctx.fillRect(-16, -26, 32, 28);
+
+        ctx.strokeStyle = '#ffd666';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.ellipse(-25, -36, 25, 12, -0.28, 0, Math.PI * 2);
+        ctx.ellipse(25, -36, 25, 12, 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function drawRealisticPoopWithTag(cx, cy, scale, t) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+
+        const floorShadow = ctx.createRadialGradient(0, 118, 18, 0, 118, 145);
+        floorShadow.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
+        floorShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = floorShadow;
+        ctx.beginPath();
+        ctx.ellipse(0, 118, 145, 32, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const coils = [
+          { y: 84,  rx: 120, ry: 40, skew: 0.04 },
+          { y: 42,  rx: 98,  ry: 35, skew: -0.03 },
+          { y: 2,   rx: 76,  ry: 30, skew: 0.05 },
+          { y: -36, rx: 52,  ry: 24, skew: -0.04 }
+        ];
+
+        for (let i = 0; i < coils.length; i++) {
+          const c = coils[i];
+          ctx.save();
+          ctx.translate(0, c.y);
+          ctx.rotate(c.skew);
+
+          const bodyGrad = ctx.createRadialGradient(
+            -c.rx * 0.35, -c.ry * 0.55, c.ry * 0.15,
+            0, 0, c.rx * 1.15
+          );
+          bodyGrad.addColorStop(0, '#9b6335');
+          bodyGrad.addColorStop(0.38, '#653918');
+          bodyGrad.addColorStop(0.78, '#381c09');
+          bodyGrad.addColorStop(1, '#1b0c03');
+
+          ctx.fillStyle = bodyGrad;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, c.rx, c.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (i < coils.length - 1) {
+            const topShade = ctx.createLinearGradient(0, -c.ry, 0, -c.ry * 0.1);
+            topShade.addColorStop(0, 'rgba(12, 5, 1, 0.72)');
+            topShade.addColorStop(1, 'rgba(12, 5, 1, 0)');
+            ctx.fillStyle = topShade;
+            ctx.beginPath();
+            ctx.ellipse(0, -c.ry * 0.55, c.rx * 0.86, c.ry * 0.45, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const spec = ctx.createLinearGradient(-c.rx * 0.75, -c.ry * 0.6, -c.rx * 0.1, c.ry * 0.2);
+          spec.addColorStop(0, 'rgba(255, 232, 204, 0.42)');
+          spec.addColorStop(1, 'rgba(255, 232, 204, 0)');
+          ctx.fillStyle = spec;
+          ctx.beginPath();
+          ctx.ellipse(-c.rx * 0.34, -c.ry * 0.26, c.rx * 0.28, c.ry * 0.22, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        const tipGrad = ctx.createLinearGradient(-32, -110, 34, -36);
+        tipGrad.addColorStop(0, '#9c6436');
+        tipGrad.addColorStop(0.55, '#593114');
+        tipGrad.addColorStop(1, '#241105');
+        ctx.fillStyle = tipGrad;
+        ctx.beginPath();
+        ctx.moveTo(-34, -48);
+        ctx.bezierCurveTo(-22, -96, 18, -124, 34, -98);
+        ctx.bezierCurveTo(40, -86, 20, -64, 28, -44);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(0, -126);
+        ctx.rotate(Math.sin(t * 1.9) * 0.025);
+
+        const tw = 286;
+        const th = 42;
+        const tagY = -th - 16;
+
+        ctx.strokeStyle = '#d4c29e';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(6, 18);
+        ctx.quadraticCurveTo(2, 4, 0, tagY + th);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 5;
+
+        const tagGrad = ctx.createLinearGradient(0, tagY, 0, tagY + th);
+        tagGrad.addColorStop(0, '#f7eee0');
+        tagGrad.addColorStop(1, '#dfd0b0');
+        ctx.fillStyle = tagGrad;
+        ctx.strokeStyle = '#756142';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, tagY, tw, th, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#19140e';
+        ctx.font = '700 13.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('от древней каловой цивилизации', 0, tagY + th / 2 + 0.5);
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function render(now) {
+        requestAnimationFrame(render);
+
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const t = now * 0.001;
+
+        if (phase === 'spin') {
+          spinAngle += dt * 1.45;
+          camDrop += (0 - camDrop) * (1 - Math.exp(-dt * 6));
+          pop += (0 - pop) * (1 - Math.exp(-dt * 8));
+          lidOpen = 0;
+
+          if (spinAngle >= Math.PI * 2) {
+            spinAngle = Math.PI * 2;
+            phase = 'panDown';
+          }
+        } else if (phase === 'panDown') {
+          camDrop += dt * 0.65;
+          if (camDrop >= 1) {
+            camDrop = 1;
+            phase = 'ready';
+          }
+        } else if (phase === 'ready') {
+          camDrop = 1;
+          pop += (0 - pop) * (1 - Math.exp(-dt * 8));
+          lidOpen += (0 - lidOpen) * (1 - Math.exp(-dt * 8));
+        } else if (phase === 'opened') {
+          camDrop = 1;
+          pop += (1 - pop) * (1 - Math.exp(-dt * 5.8));
+          lidOpen += (1 - lidOpen) * (1 - Math.exp(-dt * 8.5));
+        }
+
+        const dropEased = easeInOutCubic(camDrop);
+        const sceneAlpha = phase === 'opened'
+          ? Math.max(0, 1 - easeOutCubic(Math.min(1, pop * 1.45)))
+          : 1;
+
+        const isPortrait = H > W;
+        const scale = isPortrait
+          ? Math.min(W / 540, H / 900)
+          : Math.min(W / 1280, H / 720);
+
+        const floorY = H * (isPortrait ? 0.72 : 0.80);
+        const camOffsetY = -dropEased * ((isPortrait ? 130 : 190) * scale);
+        const zoom = 1 + dropEased * (isPortrait ? 0.16 : 0.24);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, floorY);
+        sky.addColorStop(0, '#070c14');
+        sky.addColorStop(1, '#142438');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        const floor = ctx.createLinearGradient(0, floorY + camOffsetY, 0, H);
+        floor.addColorStop(0, '#18222e');
+        floor.addColorStop(1, '#090d12');
+        ctx.fillStyle = floor;
+        ctx.fillRect(0, floorY + camOffsetY, W, H - (floorY + camOffsetY));
+
+        const cx = W * 0.5;
+
+        ctx.save();
+        ctx.translate(cx, H * 0.5);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-cx, -H * 0.5 + camOffsetY);
+
+        drawTree360(cx, floorY + 14 * scale, scale * 1.15, t, spinAngle, sceneAlpha);
+
+        const giftX = cx;
+        const giftY = floorY + 42 * scale;
+        const giftScale = scale * 1.14;
+        const giftAlpha = sceneAlpha * Math.min(1, dropEased * 1.6);
+
+        giftHit = {
+          x: cx + (giftX - cx) * zoom,
+          y: H * 0.5 + (giftY + camOffsetY - H * 0.5) * zoom,
+          w: 160 * giftScale * zoom,
+          h: 108 * giftScale * zoom
+        };
+
+        drawGift(giftX, giftY, giftScale, lidOpen, giftAlpha);
+        ctx.restore();
+
+        if (phase === 'opened' || pop > 0.01) {
+          ctx.fillStyle = `rgba(5, 8, 13, ${(easeOutCubic(pop) * 0.97).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+
+          const e = easeOutBack(Math.min(1, pop));
+          const poopScale = (0.28 + e * (isPortrait ? 1.0 : 1.18)) * scale;
+          const startY = H * 0.78;
+          const endY = H * 0.58;
+          const poopY = startY + (endY - startY) * e;
+          drawRealisticPoopWithTag(cx, poopY, poopScale, t);
+        }
+      }
+
+      resize();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
